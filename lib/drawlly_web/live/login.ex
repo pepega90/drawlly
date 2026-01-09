@@ -97,7 +97,6 @@ defmodule DrawllyWeb.Live.Login do
 
   @impl true
   def mount(_params, _session, socket) do
-    # Get online players count (you'll need to implement this)
     player_count = 0
 
     {:ok,
@@ -114,7 +113,6 @@ defmodule DrawllyWeb.Live.Login do
 
   @impl true
   def handle_event("join_game", %{"username" => username}, socket) do
-    # create a client id to let clients ignore their own remote echoes
     client_id = "client:" <> Integer.to_string(System.unique_integer([:positive]))
     created_user = InMemoryDB.insert_user(client_id, username)
 
@@ -126,7 +124,6 @@ defmodule DrawllyWeb.Live.Login do
 
   @impl true
   def handle_event("update_char_count", %{"value" => value}, socket) do
-    # You could update something here if needed
     {:noreply, socket}
   end
 end

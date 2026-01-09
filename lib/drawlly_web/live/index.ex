@@ -556,10 +556,8 @@ defmodule DrawllyWeb.Live.Index do
     {:noreply, socket}
   end
 
-  # receives pushes from the browser hook
   @impl true
   def handle_event("stroke", %{"stroke" => stroke} = _payload, socket) do
-    # Only allow drawing when game is active
     if !socket.assigns.guessed && !socket.assigns.drawer_selecting_word do
       payload = %{"stroke" => stroke, "client_id" => socket.assigns.client_id}
 
@@ -605,24 +603,20 @@ defmodule DrawllyWeb.Live.Index do
   def handle_event("random_drawer", _params, socket) do
     case InMemoryDB.has_drawer?() do
       true ->
-        # Already have a drawer, just broadcast the current info
         drawer = InMemoryDB.get_current_drawer()
         Phoenix.PubSub.broadcast(Drawlly.PubSub, @topic, {:set_drawer, drawer})
         {:noreply, socket}
 
       false ->
-        # No drawer yet, select one atomically
         drawer = InMemoryDB.try_set_random_drawer()
 
         if drawer do
-          # Show announcement for drawer selection
           show_announcement(
             socket,
             "New Drawer Selected!",
             "#{drawer.username} is now the drawer!"
           )
 
-          # Broadcast to all players that drawer is selecting word
           Phoenix.PubSub.broadcast(Drawlly.PubSub, @topic, {:drawer_selected, drawer})
         end
 
@@ -631,7 +625,6 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_info({:drawer_selected, drawer}, socket) do
-    # For the drawer, show word selection modal
     is_current_user_drawer = socket.assigns.current_user.id == drawer.id
 
     socket =
@@ -655,7 +648,6 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_info({:set_drawer, drawer}, socket) do
-    # All clients receive the same drawer information
     is_current_user_drawer = socket.assigns.current_user.id == drawer.id
 
     socket =
@@ -679,13 +671,10 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_event("select_word", %{"word" => selected_word}, socket) do
-    # Show announcement that word has been selected
     show_announcement(socket, "Word Selected!", "Drawing begins now!")
 
-    # Broadcast the selected word to all players
     Phoenix.PubSub.broadcast(Drawlly.PubSub, @topic, {:word_selected, selected_word})
 
-    # Close modal and update state
     socket =
       socket
       |> assign(:word, selected_word)
@@ -706,13 +695,10 @@ defmodule DrawllyWeb.Live.Index do
       Process.send_after(self(), :tick, 1000)
       {:noreply, socket |> assign(:time_left, time_left - 1)}
     else
-      # Time's up - show the answer
       show_announcement(socket, "Time's Up!", "Round ended!")
 
-      # Mark round as over
       socket = socket |> assign(:round_over, true) |> assign(:guessed, true)
 
-      # Wait a moment then auto-select new drawer
       Process.send_after(self(), :select_new_drawer, 3000)
 
       {:noreply, socket}
@@ -720,7 +706,6 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_info({:word_selected, word}, socket) do
-    # Start the timer for all players
     Process.send_after(self(), :tick, 1000)
 
     {:noreply,
@@ -731,31 +716,24 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_info({:time_up}, socket) do
-    # Show answer to all players
     {:noreply, socket |> assign(:guessed, true) |> assign(:round_over, true)}
   end
 
   def handle_info(:select_new_drawer, socket) do
-    # Clear current drawer and select new one
     InMemoryDB.clear_drawer()
 
-    # Show announcement for new round
     show_announcement(socket, "New Round!", "Selecting new drawer...")
 
-    # Broadcast to start new round
     Phoenix.PubSub.broadcast(Drawlly.PubSub, @topic, {:new_round})
 
-    # Clear canvas for all players
     Phoenix.PubSub.broadcast(Drawlly.PubSub, @topic, :clear_canvas)
 
-    # Select new drawer after a delay
     Process.send_after(self(), :auto_select_drawer, 1000)
 
     {:noreply, socket}
   end
 
   def handle_info(:auto_select_drawer, socket) do
-    # Auto-select new drawer
     case InMemoryDB.has_drawer?() do
       false ->
         drawer = InMemoryDB.try_set_random_drawer()
@@ -766,7 +744,6 @@ defmodule DrawllyWeb.Live.Index do
         end
 
       true ->
-        # Already have a drawer
         drawer = InMemoryDB.get_current_drawer()
         Phoenix.PubSub.broadcast(Drawlly.PubSub, @topic, {:set_drawer, drawer})
     end
@@ -776,7 +753,6 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_info({:new_round}, socket) do
-    # Reset game state for new round
     {:noreply,
      socket
      |> assign(:guessed, false)
@@ -797,13 +773,11 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_info({:new_msg, %{msg: new_msg}}, socket) do
-    # Update score
     if new_msg.content == socket.assigns.word do
       InMemoryDB.update_is_guess(new_msg.sender.id)
       InMemoryDB.update_score(new_msg.sender.id, 100)
     end
 
-    # Broadcast correct guess
     is_others_guess = InMemoryDB.is_others_guess(socket.assigns.current_drawer.id)
 
     if is_others_guess do
@@ -812,18 +786,8 @@ defmodule DrawllyWeb.Live.Index do
 
     Phoenix.PubSub.broadcast(Drawlly.PubSub, @topic, {:info_all})
 
-    # # Mark round as over
-    # socket = socket |> assign(:guessed, true) |> assign(:round_over, true)
-
-    # # Auto-select new drawer after delay
-    # Process.send_after(self(), :select_new_drawer, 3000)
-
-    #   {:noreply, socket}
-    # else
-    # Regular message
     updated_list_msg = [new_msg | socket.assigns.list_messages]
     {:noreply, socket |> assign(:list_messages, updated_list_msg)}
-    # end
   end
 
   def handle_info({:correct_guess}, socket) do
@@ -838,7 +802,6 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   def handle_info({:whiteboard_stroke, %{"stroke" => stroke, "client_id" => client_id}}, socket) do
-    # Only process strokes when game is active
     if !socket.assigns.guessed && !socket.assigns.drawer_selecting_word do
       {:noreply,
        push_event(socket, "remote_stroke", %{"stroke" => stroke, "client_id" => client_id})}
@@ -853,19 +816,16 @@ defmodule DrawllyWeb.Live.Index do
   end
 
   defp show_announcement(socket, title, message) do
-    # Cancel any existing announcement timer
     if socket.assigns.announcement_timer_ref do
       Process.cancel_timer(socket.assigns.announcement_timer_ref)
     end
 
-    # Set the announcement
     socket =
       socket
       |> assign(:show_announcement, true)
       |> assign(:announcement_title, title)
       |> assign(:announcement_message, message)
 
-    # Schedule to hide the announcement after 3 seconds
     timer_ref = Process.send_after(self(), :hide_announcement, 3000)
 
     socket |> assign(:announcement_timer_ref, timer_ref)
